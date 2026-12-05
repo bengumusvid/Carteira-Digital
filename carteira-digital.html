@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Carteira digital</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@500;600;700&display=swap">
+<style>
+:root{
+  --bg:#e7ecf1; --ink:#1d2430; --muted:#5d6877; --card:#8a5a3b; --card-ink:#fbf3ea; --stitch:rgba(251,243,234,.45);
+  --panel:#ffffff; --line:#d3dae3; --in:#1f7a4d; --out:#b3402f; --btn:#1d2430; --btn-ink:#ffffff;
+  box-sizing:border-box; padding-top:env(safe-area-inset-top,0px); padding-bottom:env(safe-area-inset-bottom,0px);
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){--bg:#14171c;--ink:#edf0f4;--muted:#98a2b1;--card:#7a4f33;--panel:#1d222a;--line:#2b323d;--in:#4cc38a;--out:#ee7b68;--btn:#edf0f4;--btn-ink:#14171c;}
+}
+:root[data-theme="dark"]{--bg:#14171c;--ink:#edf0f4;--muted:#98a2b1;--card:#7a4f33;--panel:#1d222a;--line:#2b323d;--in:#4cc38a;--out:#ee7b68;--btn:#edf0f4;--btn-ink:#14171c;}
+*{box-sizing:border-box}
+html{height:100%}
+body{margin:0;min-height:100%;background:var(--bg);color:var(--ink);font-family:"Instrument Sans",system-ui,sans-serif;display:flex;justify-content:center}
+main{width:100%;max-width:460px;padding:24px 18px 40px}
+h1{font-size:1.35rem;margin:0 0 16px;font-weight:700}
+.wallet{background:var(--card);color:var(--card-ink);border-radius:20px;padding:12px;box-shadow:0 12px 26px rgba(0,0,0,.2)}
+.stitch{border:2px dashed var(--stitch);border-radius:12px;padding:20px 18px}
+.stitch p{margin:0;font-size:.95rem;opacity:.85}
+.bal{font-size:2.5rem;font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums;margin-top:4px;word-break:break-all}
+.form{margin-top:18px}
+label{display:block;font-weight:600;margin-bottom:6px}
+.amt{width:100%;font:700 1.8rem "Instrument Sans",system-ui,sans-serif;font-variant-numeric:tabular-nums;padding:14px 16px;border-radius:14px;border:2px solid var(--line);background:var(--panel);color:var(--ink)}
+.amt:focus-visible{outline:3px solid var(--card);outline-offset:2px}
+.row{display:flex;gap:10px;margin-top:12px}
+.row button{flex:1;padding:14px;border:0;border-radius:14px;font:700 1rem "Instrument Sans",system-ui,sans-serif;cursor:pointer}
+.dep{background:var(--in);color:#fff}.ret{background:var(--out);color:#fff}
+button:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+.msg{min-height:1.4em;margin:10px 2px 0;color:var(--out);font-weight:600}
+h2{font-size:1.05rem;margin:22px 0 8px}
+ul{list-style:none;margin:0;padding:0;background:var(--panel);border-radius:14px;border:1px solid var(--line)}
+li{display:flex;justify-content:space-between;gap:10px;padding:12px 14px;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
+li:last-child{border-bottom:0}
+li small{display:block;color:var(--muted);font-weight:500}
+.v{font-weight:700;white-space:nowrap}.v.in{color:var(--in)}.v.out{color:var(--out)}
+.empty{padding:18px 14px;color:var(--muted);text-align:center}
+.reset{margin-top:20px;background:none;border:0;color:var(--muted);font:600 .95rem "Instrument Sans",system-ui,sans-serif;text-decoration:underline;cursor:pointer;padding:6px 0}
+.sure{display:flex;gap:10px;align-items:center;margin-top:20px;flex-wrap:wrap}
+.sure span{font-weight:600}
+.sure button{padding:10px 16px;border-radius:12px;border:0;font:700 .95rem "Instrument Sans",system-ui,sans-serif;cursor:pointer;background:var(--btn);color:var(--btn-ink)}
+.sure .no{background:var(--line);color:var(--ink)}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+  <h1>Carteira digital</h1>
+
+  <section class="wallet" aria-label="Saldo">
+    <div class="stitch">
+      <p>Saldo</p>
+      <div class="bal" id="bal" aria-live="polite">R$ 0,00</div>
+    </div>
+  </section>
+
+  <div class="form">
+    <label for="amt">Digite o valor</label>
+    <input class="amt" id="amt" type="text" inputmode="numeric" autocomplete="off" placeholder="R$ 0,00">
+    <div class="row">
+      <button class="dep" id="dep">Depositar</button>
+      <button class="ret" id="ret">Retirar</button>
+    </div>
+    <p class="msg" id="msg" role="alert"></p>
+  </div>
+
+  <h2>Histórico</h2>
+  <ul id="hist"></ul>
+
+  <button class="reset" id="reset">Zerar carteira</button>
+  <div class="sure" id="sure" hidden>
+    <span>Apagar saldo e histórico?</span>
+    <button id="yes">Zerar</button>
+    <button class="no" id="no">Cancelar</button>
+  </div>
+</main>
+
+<script>
+const KEY = "carteira-digital-v1";
+const brl = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
+const dt = new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+let state = { balance: 0, items: [] };
+
+try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && Number.isInteger(s.balance) && Array.isArray(s.items)) state = s; } catch (e) {}
+function save(){ try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} }
+
+const $ = id => document.getElementById(id);
+const amt = $("amt"), msg = $("msg");
+const fmt = cents => brl.format(cents / 100);
+const cents = () => parseInt(amt.value.replace(/\D/g, "") || "0", 10);
+
+function render(){
+  $("bal").textContent = fmt(state.balance);
+  const ul = $("hist"); ul.innerHTML = "";
+  if (!state.items.length){
+    const li = document.createElement("li"); li.className = "empty"; li.textContent = "Nenhuma movimentação ainda. Digite um valor e toque em Depositar.";
+    ul.appendChild(li); return;
+  }
+  state.items.slice(0, 20).forEach(it => {
+    const li = document.createElement("li");
+    const left = document.createElement("div");
+    left.textContent = it.t === "in" ? "Depósito" : "Retirada";
+    const sm = document.createElement("small"); sm.textContent = dt.format(new Date(it.d)); left.appendChild(sm);
+    const v = document.createElement("div"); v.className = "v " + it.t;
+    v.textContent = (it.t === "in" ? "+ " : "− ") + fmt(it.c);
+    li.append(left, v); ul.appendChild(li);
+  });
+}
+
+amt.addEventListener("input", () => {
+  let digits = amt.value.replace(/\D/g, "").slice(0, 11);
+  amt.value = digits ? fmt(parseInt(digits, 10)) : "";
+  msg.textContent = "";
+});
+
+function move(type){
+  const c = cents();
+  if (c <= 0){ msg.textContent = "Digite um valor maior que zero."; amt.focus(); return; }
+  if (type === "out" && c > state.balance){ msg.textContent = "Saldo insuficiente. Você tem " + fmt(state.balance) + "."; return; }
+  state.balance += type === "in" ? c : -c;
+  state.items.unshift({ t: type, c, d: Date.now() });
+  state.items = state.items.slice(0, 100);
+  save(); amt.value = ""; msg.textContent = ""; render();
+}
+$("dep").addEventListener("click", () => move("in"));
+$("ret").addEventListener("click", () => move("out"));
+amt.addEventListener("keydown", e => { if (e.key === "Enter") move("in"); });
+
+$("reset").addEventListener("click", () => { $("sure").hidden = false; $("reset").hidden = true; });
+$("no").addEventListener("click", () => { $("sure").hidden = true; $("reset").hidden = false; });
+$("yes").addEventListener("click", () => {
+  state = { balance: 0, items: [] }; save(); render();
+  $("sure").hidden = true; $("reset").hidden = false;
+});
+render();
+</script>
+</body>
+</html>
